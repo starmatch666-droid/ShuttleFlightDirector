@@ -15,11 +15,20 @@ namespace ShuttleFlightDirector
     {
         public AdviceSeverity Severity;
         public string Text;
+        public string SpokenEn;
 
         public AdviceItem(AdviceSeverity severity, string text)
         {
             Severity = severity;
             Text = text;
+            SpokenEn = "";
+        }
+
+        public AdviceItem(AdviceSeverity severity, string text, string spokenEn)
+        {
+            Severity = severity;
+            Text = text;
+            SpokenEn = spokenEn ?? "";
         }
     }
 
@@ -78,6 +87,11 @@ namespace ShuttleFlightDirector
             }
         }
 
+        public static string SpokenRunway(string rwyName)
+        {
+            return rwyName == "27" ? "runway two seven" : "runway zero nine";
+        }
+
         public static AdvisorReport Evaluate(VesselTelemetry t)
         {
             var r = new AdvisorReport { PhaseTitle = PhaseDisplayName(t.Phase) };
@@ -95,12 +109,14 @@ namespace ShuttleFlightDirector
             if (worstTempRatio >= 0.90)
             {
                 r.Advice.Add(new AdviceItem(AdviceSeverity.Crit,
-                    $"高热危险：{worstPart} {worstKind} {worstTempK:F0}K ({worstTempRatio * 100:F0}%) → 立即回正机翼抬高迎角!"));
+                    $"高热危险：{worstPart} {worstKind} {worstTempK:F0}K ({worstTempRatio * 100:F0}%) → 立即回正机翼抬高迎角!",
+                    $"Thermal warning. {worstTempK:F0} kelvin, {worstTempRatio * 100:F0} percent. Wings level and pitch up immediately."));
             }
             else if (worstTempRatio >= 0.78)
             {
                 r.Advice.Add(new AdviceItem(AdviceSeverity.Warn,
-                    $"温度偏高：{worstPart} {worstKind} {worstTempK:F0}K ({worstTempRatio * 100:F0}%) → 避免压低机头"));
+                    $"温度偏高：{worstPart} {worstKind} {worstTempK:F0}K ({worstTempRatio * 100:F0}%) → 避免压低机头",
+                    $"Caution, temperature elevated at {worstTempRatio * 100:F0} percent. Hold nose up."));
             }
 
             switch (t.Phase)
@@ -203,9 +219,9 @@ namespace ShuttleFlightDirector
         private static void BuildPrelaunch(VesselTelemetry t, AdvisorReport r)
         {
             if (t.CargoBayFound && !t.CargoBayClosed)
-                r.Advice.Add(new AdviceItem(AdviceSeverity.Warn, "货舱门未关闭 → 点火前请先关舱门"));
+                r.Advice.Add(new AdviceItem(AdviceSeverity.Warn, "货舱门未关闭 → 点火前请先关舱门", "Close payload bay doors before launch."));
             if (t.FuelCellFound && !t.FuelCellActive)
-                r.Advice.Add(new AdviceItem(AdviceSeverity.Info, "燃料电池未开启 → 建议发射前开启供电"));
+                r.Advice.Add(new AdviceItem(AdviceSeverity.Info, "燃料电池未开启 → 建议发射前开启供电", "Verify fuel cells online."));
             if (t.GearDown)
                 r.Advice.Add(new AdviceItem(AdviceSeverity.Info, "起落架未收起 → 离台后记得收轮"));
             r.Advice.Add(new AdviceItem(AdviceSeverity.Ok, "就绪：确认 MJ 爬升预设与滚转程序"));
@@ -216,9 +232,11 @@ namespace ShuttleFlightDirector
             if (t.HasSrbActive)
                 r.Advice.Add(new AdviceItem(AdviceSeverity.Info, $"固推燃烧中（剩余 {t.SrbFuelPct:F0}%），注意监控 Max-Q"));
             if (t.DynPressureKPa > 28.0)
-                r.Advice.Add(new AdviceItem(AdviceSeverity.Warn, $"动压较高 {t.DynPressureKPa:F1} kPa → 保持小攻角顺向飞行"));
+                r.Advice.Add(new AdviceItem(AdviceSeverity.Warn, $"动压较高 {t.DynPressureKPa:F1} kPa → 保持小攻角顺向飞行",
+                    "Dynamic pressure high, hold prograde."));
             if (t.CargoBayFound && !t.CargoBayClosed)
-                r.Advice.Add(new AdviceItem(AdviceSeverity.Crit, "爬升中货舱门打开 → 立即关闭!"));
+                r.Advice.Add(new AdviceItem(AdviceSeverity.Crit, "爬升中货舱门打开 → 立即关闭!",
+                    "Warning, payload bay open. Close immediately."));
             if (t.ApoapsisM > t.AtmTopM + 20000 && t.AltitudeM > t.AtmTopM * 0.7)
                 r.Advice.Add(new AdviceItem(AdviceSeverity.Ok, "即将出大气层，准备关注 MECO 与 OMS 圆轨"));
         }
@@ -236,7 +254,8 @@ namespace ShuttleFlightDirector
             }
             if (t.EcPct < 35.0)
                 r.Advice.Add(new AdviceItem(AdviceSeverity.Warn,
-                    t.FuelCellFound && !t.FuelCellActive ? "电量偏低 → 立即开启货舱燃料电池" : $"电量偏低 {t.EcPct:F0}%"));
+                    t.FuelCellFound && !t.FuelCellActive ? "电量偏低 → 立即开启货舱燃料电池" : $"电量偏低 {t.EcPct:F0}%",
+                    t.FuelCellFound && !t.FuelCellActive ? "Battery low. Activate fuel cells." : "Caution, battery low."));
             if (t.RcsOn && !t.HasTargetVessel)
                 r.Advice.Add(new AdviceItem(AdviceSeverity.Info, "当前非对接阶段，可关闭 RCS 节省单组元"));
         }
@@ -247,11 +266,14 @@ namespace ShuttleFlightDirector
             r.TargetAoADeg = 39.0;
 
             if (t.CargoBayFound && !t.CargoBayClosed)
-                r.Advice.Add(new AdviceItem(AdviceSeverity.Crit, "进入大气前必须关闭货舱门!"));
+                r.Advice.Add(new AdviceItem(AdviceSeverity.Crit, "进入大气前必须关闭货舱门!",
+                    "Warning, payload bay open. Close before entry interface."));
             if (t.Tr.Available && t.Tr.IsRetrograde)
-                r.Advice.Add(new AdviceItem(AdviceSeverity.Warn, "Trajectories 仍为逆向模式 → 请切为【顺向】39/30/15/5"));
+                r.Advice.Add(new AdviceItem(AdviceSeverity.Warn, "Trajectories 仍为逆向模式 → 请切为【顺向】39/30/15/5",
+                    "Caution, Trajectories is set to retrograde. Switch to prograde."));
             if (!t.RcsOn)
-                r.Advice.Add(new AdviceItem(AdviceSeverity.Warn, "建议提前打开 RCS，便于高空建立 39° 再入迎角"));
+                r.Advice.Add(new AdviceItem(AdviceSeverity.Warn, "建议提前打开 RCS，便于高空建立 39° 再入迎角",
+                    "Enable R C S for entry attitude control."));
             double altToEi = (t.AltitudeM - t.AtmTopM) / 1000.0;
             if (Math.Abs(t.AoADeg - 39.0) > 6.0)
                 r.Advice.Add(new AdviceItem(AdviceSeverity.Info, $"距大气顶 {altToEi:F1} km → 提前抬头至 39° 迎角准备再入"));
@@ -276,7 +298,8 @@ namespace ShuttleFlightDirector
             double aoaErr = targetAoA - t.AoADeg;
             if (aoaErr > 5.0)
                 r.Advice.Add(new AdviceItem(AdviceSeverity.Warn,
-                    $"迎角偏低 ({t.AoADeg:F0}° < {targetAoA:F0}°) → 拉杆抬头保持高迎角减速!"));
+                    $"迎角偏低 ({t.AoADeg:F0}° < {targetAoA:F0}°) → 拉杆抬头保持高迎角减速!",
+                    $"Angle of attack low. Pitch up to {targetAoA:F0} degrees."));
             else if (aoaErr < -6.0)
                 r.Advice.Add(new AdviceItem(AdviceSeverity.Info,
                     $"迎角略高 ({t.AoADeg:F0}° > {targetAoA:F0}°) → 轻推杆降至约 {targetAoA:F0}°"));
@@ -284,7 +307,8 @@ namespace ShuttleFlightDirector
             // Trajectories range & S-turn bank guidance
             if (t.Tr.Available && t.Tr.IsRetrograde)
             {
-                r.Advice.Add(new AdviceItem(AdviceSeverity.Warn, "Trajectories 为逆向模式 → 落点不准，请切回【顺向】"));
+                r.Advice.Add(new AdviceItem(AdviceSeverity.Warn, "Trajectories 为逆向模式 → 落点不准，请切回【顺向】",
+                    "Trajectories set to retrograde. Switch to prograde."));
             }
             else if (t.Tr.Available && t.Tr.HasImpact)
             {
@@ -294,7 +318,6 @@ namespace ShuttleFlightDirector
                 double band = NavMath.Clamp(0.045 * t.DistanceToRwyM, 1800.0, 32000.0);
                 double courseDiff = Math.Cos((t.TrackDeg - t.Runway.HeadingDeg) * NavMath.Deg2Rad);
                 double sideErr = courseDiff < 0 ? -dy : dy;
-                // Desired bank direction: right-positive error -> bank left (negative)
                 int bankSign = sideErr > 0 ? -1 : 1;
                 double bankMag = NavMath.Clamp(20.0 + 62.0 * dx / Math.Max(26000.0, t.DistanceToRwyM * 0.20), 0.0, 88.0);
                 if (dxDot > 80.0) bankMag = Math.Min(95.0, bankMag + NavMath.Clamp((dxDot - 80.0) * 0.08, 0.0, 18.0));
@@ -306,16 +329,19 @@ namespace ShuttleFlightDirector
                 r.HasRecommendedBank = true;
                 r.RecommendedBankDeg = bankSign * bankMag;
                 string turnDir = bankSign < 0 ? "向左" : "向右";
+                string turnDirEn = bankSign < 0 ? "left" : "right";
 
                 if (dx > 40000 || dxDot > 120.0)
                 {
                     r.Advice.Add(new AdviceItem(AdviceSeverity.Warn,
-                        $"落点偏远 {dx / 1000.0:F0} km (前移 {dxDot:+0;-0} m/s) → {turnDir}压坡度 {bankMag:F0}° 消能!"));
+                        $"落点偏远 {dx / 1000.0:F0} km (前移 {dxDot:+0;-0} m/s) → {turnDir}压坡度 {bankMag:F0}° 消能!",
+                        $"Overshooting by {dx / 1000.0:F0} kilometers. Roll {turnDirEn} {bankMag:F0} degrees."));
                 }
                 else if (dx < -35000)
                 {
                     r.Advice.Add(new AdviceItem(AdviceSeverity.Warn,
-                        $"落点偏近 {Math.Abs(dx) / 1000.0:F0} km → 回正机翼（坡度 {bankMag:F0}°）延长滑翔"));
+                        $"落点偏近 {Math.Abs(dx) / 1000.0:F0} km → 回正机翼（坡度 {bankMag:F0}°）延长滑翔",
+                        $"Short by {Math.Abs(dx) / 1000.0:F0} kilometers. Reduce bank to {bankMag:F0} degrees."));
                 }
                 else
                 {
@@ -346,7 +372,8 @@ namespace ShuttleFlightDirector
             }
             else if (t.AltitudeM > 45000 && !t.RcsOn)
             {
-                r.Advice.Add(new AdviceItem(AdviceSeverity.Warn, "高空空气稀薄 → 请开启 RCS 辅助保持迎角"));
+                r.Advice.Add(new AdviceItem(AdviceSeverity.Warn, "高空空气稀薄 → 请开启 RCS 辅助保持迎角",
+                    "High altitude. Enable R C S."));
             }
         }
 
@@ -362,21 +389,24 @@ namespace ShuttleFlightDirector
             if (t.AirspeedMs < 100.0)
             {
                 r.Advice.Add(new AdviceItem(AdviceSeverity.Crit,
-                    $"空速偏低 {t.AirspeedMs:F0} m/s → 立即收起减速板并低头加速!"));
+                    $"空速偏低 {t.AirspeedMs:F0} m/s → 立即收起减速板并低头加速!",
+                    "Airspeed low. Retract speedbrake and pitch down."));
             }
             else if (t.GlideslopeErrM > 250.0)
             {
                 r.Advice.Add(new AdviceItem(AdviceSeverity.Warn,
-                    $"高于下滑道 +{t.GlideslopeErrM:F0} m → {(t.SpeedbrakeOpen ? "保持减速板展开" : "建议展开方向舵减速板")}"));
+                    $"高于下滑道 +{t.GlideslopeErrM:F0} m → {(t.SpeedbrakeOpen ? "保持减速板展开" : "建议展开方向舵减速板")}",
+                    t.SpeedbrakeOpen ? "High on glideslope. Hold speedbrake." : "High on glideslope. Deploy speedbrake."));
             }
             else if (t.GlideslopeErrM < -250.0)
             {
                 r.Advice.Add(new AdviceItem(AdviceSeverity.Warn,
-                    $"低于下滑道 {t.GlideslopeErrM:F0} m → {(t.SpeedbrakeOpen ? "立即收回减速板!" : "保持最佳滑翔迎角")}"));
+                    $"低于下滑道 {t.GlideslopeErrM:F0} m → {(t.SpeedbrakeOpen ? "立即收回减速板!" : "保持最佳滑翔迎角")}",
+                    t.SpeedbrakeOpen ? "Low on glideslope. Retract speedbrake." : "Low on glideslope. Maximize glide."));
             }
 
             if (!t.GearDown && (t.AglRunwayM < 450.0 || t.DistanceToRwyM < 3500.0))
-                r.Advice.Add(new AdviceItem(AdviceSeverity.Warn, "即将进近 → 请按 G 放下起落架!"));
+                r.Advice.Add(new AdviceItem(AdviceSeverity.Warn, "即将进近 → 请按 G 放下起落架!", "Lower landing gear."));
         }
 
         private static void BuildFinal(VesselTelemetry t, AdvisorReport r)
@@ -386,7 +416,7 @@ namespace ShuttleFlightDirector
             r.RecommendedHeadingDeg = recHdg;
 
             if (!t.GearDown && (t.AglRunwayM < 500.0 || t.DistanceToRwyM < 3500.0))
-                r.Advice.Add(new AdviceItem(AdviceSeverity.Crit, "未放起落架! 立即按 G 放轮!"));
+                r.Advice.Add(new AdviceItem(AdviceSeverity.Crit, "未放起落架! 立即按 G 放轮!", "Landing gear. Deploy gear now."));
 
             if (t.AglRunwayM < NavMath.PreFlareAltM)
                 r.Advice.Add(new AdviceItem(AdviceSeverity.Info,
@@ -394,36 +424,40 @@ namespace ShuttleFlightDirector
 
             string side = Math.Abs(t.CrossTrackM) < 15 ? "已居中" : (t.CrossTrackM > 0 ? $"偏右 {t.CrossTrackM:F0} m" : $"偏左 {-t.CrossTrackM:F0} m");
             r.Advice.Add(new AdviceItem(Math.Abs(t.CrossTrackM) > 120 ? AdviceSeverity.Warn : AdviceSeverity.Ok,
-                $"航向 {recHdg:F0}° · {side} · 下滑误差 {t.GlideslopeErrM:+0;-0} m"));
+                $"航向 {recHdg:F0}° · {side} · 下滑误差 {t.GlideslopeErrM:+0;-0} m",
+                Math.Abs(t.CrossTrackM) > 120 ? $"Correct to heading {recHdg:F0}." : ""));
 
             if (t.AirspeedMs < 95.0)
                 r.Advice.Add(new AdviceItem(AdviceSeverity.Crit,
-                    $"失速警告 {t.AirspeedMs:F0} m/s → 立即低头并收减速板!"));
+                    $"失速警告 {t.AirspeedMs:F0} m/s → 立即低头并收减速板!",
+                    "Stall warning. Nose down, retract speedbrake."));
             else if (t.GlideslopeErrM > 80.0 && !t.SpeedbrakeOpen)
-                r.Advice.Add(new AdviceItem(AdviceSeverity.Warn, "略高/略快 → 可展开方向舵减速板"));
+                r.Advice.Add(new AdviceItem(AdviceSeverity.Warn, "略高/略快 → 可展开方向舵减速板", "High on approach. Speedbrake."));
             else if (t.GlideslopeErrM < -60.0 && t.SpeedbrakeOpen)
-                r.Advice.Add(new AdviceItem(AdviceSeverity.Warn, "略低 → 建议收回减速板"));
+                r.Advice.Add(new AdviceItem(AdviceSeverity.Warn, "略低 → 建议收回减速板", "Low on approach. Retract speedbrake."));
         }
 
         private static void BuildFlare(VesselTelemetry t, AdvisorReport r)
         {
             if (!t.GearDown)
-                r.Advice.Add(new AdviceItem(AdviceSeverity.Crit, "起落架未放! 立即按 G!"));
+                r.Advice.Add(new AdviceItem(AdviceSeverity.Crit, "起落架未放! 立即按 G!", "Gear up warning. Deploy gear."));
             r.Advice.Add(new AdviceItem(AdviceSeverity.Warn,
-                $"拉平阶段 ({t.AglRunwayM:F0} m)：放平机翼，控制下降率至 -1.5 ~ -2.5 m/s (当前 {t.VerticalSpeedMs:F1})"));
+                $"拉平阶段 ({t.AglRunwayM:F0} m)：放平机翼，控制下降率至 -1.5 ~ -2.5 m/s (当前 {t.VerticalSpeedMs:F1})",
+                "Flare. Wings level, arrest sink rate."));
             if (t.SpeedbrakeOpen && t.AirspeedMs < 95.0)
-                r.Advice.Add(new AdviceItem(AdviceSeverity.Warn, "拉平速度偏慢 → 建议收起减速板防硬着陆"));
+                r.Advice.Add(new AdviceItem(AdviceSeverity.Warn, "拉平速度偏慢 → 建议收起减速板防硬着陆",
+                    "Speed low. Retract speedbrake."));
             r.Advice.Add(new AdviceItem(AdviceSeverity.Info, $"对准跑道航向 {t.Runway.HeadingDeg:F0}°，接地后轻压机头"));
         }
 
         private static void BuildRollout(VesselTelemetry t, AdvisorReport r)
         {
             if (t.DragChuteFound && !t.DragChuteDeployed && t.GroundspeedMs > 25.0)
-                r.Advice.Add(new AdviceItem(AdviceSeverity.Crit, "立即展开尾锥减速伞!"));
+                r.Advice.Add(new AdviceItem(AdviceSeverity.Crit, "立即展开尾锥减速伞!", "Deploy drag chute."));
             if (t.SpeedbrakeFound && !t.SpeedbrakeOpen && t.GroundspeedMs > 20.0)
-                r.Advice.Add(new AdviceItem(AdviceSeverity.Warn, "展开方向舵减速板辅助减速"));
+                r.Advice.Add(new AdviceItem(AdviceSeverity.Warn, "展开方向舵减速板辅助减速", "Open speedbrake."));
             if (!t.BrakesOn)
-                r.Advice.Add(new AdviceItem(AdviceSeverity.Warn, "机头接地后按住 B（刹车）直至停稳"));
+                r.Advice.Add(new AdviceItem(AdviceSeverity.Warn, "机头接地后按住 B（刹车）直至停稳", "Apply wheel brakes."));
             r.Advice.Add(new AdviceItem(AdviceSeverity.Info,
                 $"滑跑 {t.GroundspeedMs:F1} m/s · 保持航向 {t.Runway.HeadingDeg:F0}° · 剩余跑道 {Math.Max(0, t.Runway.LengthM - t.StationM):F0} m"));
         }

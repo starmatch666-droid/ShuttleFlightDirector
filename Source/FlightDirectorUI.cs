@@ -1,7 +1,6 @@
 using System;
 using System.Globalization;
 using System.IO;
-using System.Text.RegularExpressions;
 using KSP.UI.Screens;
 using UnityEngine;
 
@@ -249,12 +248,12 @@ namespace ShuttleFlightDirector
                 return;
             }
 
-            // Pick highest-severity advice item to voice with smart cooldown
+            // Pick highest-severity advice item that has an English radio callout
             AdviceItem? best = null;
             for (int i = 0; i < r.Advice.Count; i++)
             {
                 AdviceItem item = r.Advice[i];
-                if (item.Severity == AdviceSeverity.Crit || item.Severity == AdviceSeverity.Warn)
+                if (!string.IsNullOrEmpty(item.SpokenEn) && (item.Severity == AdviceSeverity.Crit || item.Severity == AdviceSeverity.Warn))
                 {
                     if (!best.HasValue || item.Severity > best.Value.Severity)
                         best = item;
@@ -265,43 +264,27 @@ namespace ShuttleFlightDirector
 
             bool urgent = best.Value.Severity == AdviceSeverity.Crit;
             double cooldown = urgent ? 8.0 : 15.0;
-            string spoken = CleanForSpeech(best.Value.Text);
-            if (string.IsNullOrEmpty(spoken)) return;
-
-            string key = $"{t.Phase}_{best.Value.Severity}_{spoken.Substring(0, Math.Min(6, spoken.Length))}";
+            string spoken = best.Value.SpokenEn;
+            string key = $"{t.Phase}_{best.Value.Severity}_{spoken.Substring(0, Math.Min(10, spoken.Length))}";
             tts.Speak(key, spoken, urgent, cooldown);
         }
 
         private static string PhaseVoiceLine(VesselTelemetry t)
         {
+            string rwy = FlightAdvisor.SpokenRunway(t.Runway.Name);
             switch (t.Phase)
             {
-                case FlightPhase.Ascent: return "起飞爬升阶段";
-                case FlightPhase.Orbit: return "已进入轨道";
-                case FlightPhase.Deorbit: return "离轨完成，准备进入大气层";
-                case FlightPhase.Entry: return "进入大气再入段，注意迎角和坡度";
-                case FlightPhase.Taem: return $"进入末端消能段，目标跑道 {t.Runway.Label}";
-                case FlightPhase.Final: return $"进入五边进近，对准跑道 {t.Runway.Label}";
-                case FlightPhase.Flare: return "开始拉平，保持机翼水平";
-                case FlightPhase.Rollout: return "已接地，立即展开尾锥减速伞";
-                case FlightPhase.Secured: return "已停稳，着陆完成";
+                case FlightPhase.Ascent: return "Liftoff. Ascent phase.";
+                case FlightPhase.Orbit: return "Orbit achieved.";
+                case FlightPhase.Deorbit: return "Deorbit complete. Preparing for entry interface.";
+                case FlightPhase.Entry: return "Entry interface. Monitor angle of attack and bank.";
+                case FlightPhase.Taem: return $"Entering TAEM. Target {rwy}.";
+                case FlightPhase.Final: return $"Final approach, {rwy}.";
+                case FlightPhase.Flare: return "Flare now. Wings level.";
+                case FlightPhase.Rollout: return "Touchdown. Deploy drag chute.";
+                case FlightPhase.Secured: return "Wheel stop. Welcome home.";
                 default: return "";
             }
-        }
-
-        private static string CleanForSpeech(string text)
-        {
-            if (string.IsNullOrEmpty(text)) return "";
-            string s = text
-                .Replace("→", "，")
-                .Replace("·", "，")
-                .Replace("!", "。")
-                .Replace("+", "正")
-                .Replace("~", "至")
-                .Replace("°", "度")
-                .Replace("%", "百分之");
-            s = Regex.Replace(s, @"\s+", " ").Trim();
-            return s;
         }
 
         public void OnGUI()
@@ -650,8 +633,8 @@ namespace ShuttleFlightDirector
             }
             if (GUILayout.Button("试音", buttonStyle))
             {
-                string rwyLabel = telemetry.Valid ? telemetry.Runway.Label : "KSC 09";
-                tts.SpeakImmediate($"飞行指导语音就绪，目标跑道 {rwyLabel}");
+                string rwyName = telemetry.Valid ? telemetry.Runway.Name : "09";
+                tts.SpeakImmediate($"Flight Director online. Target K S C {FlightAdvisor.SpokenRunway(rwyName)}.");
             }
             GUILayout.EndHorizontal();
 

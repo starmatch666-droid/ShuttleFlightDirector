@@ -24,7 +24,8 @@ namespace ShuttleFlightDirector
         private const string WorkerScript =
             "Add-Type -AssemblyName System.Speech; " +
             "$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; " +
-            "$v = $s.GetInstalledVoices() | Where-Object { $_.Enabled -and $_.VoiceInfo.Culture.Name -like 'zh*' } | Select-Object -First 1; " +
+            "$v = $s.GetInstalledVoices() | Where-Object { $_.Enabled -and $_.VoiceInfo.Culture.Name -eq 'en-US' } | Select-Object -First 1; " +
+            "if (-not $v) { $v = $s.GetInstalledVoices() | Where-Object { $_.Enabled -and $_.VoiceInfo.Culture.Name -like 'en*' } | Select-Object -First 1 }; " +
             "if ($v) { $s.SelectVoice($v.VoiceInfo.Name) }; " +
             "$s.Rate = 1; $s.Volume = 92; " +
             "while (($line = [Console]::In.ReadLine()) -ne $null) { " +
