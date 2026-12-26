@@ -1,0 +1,9 @@
+bin/
+obj/
+*.bak
+*.user
+*.suo
+.vs/
+Settings.cfg
+.DS_Store
+Thumbs.db
